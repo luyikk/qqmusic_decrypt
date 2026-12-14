@@ -42,7 +42,7 @@ fn resolve_qq_music_dir() -> Result<PathBuf> {
             println!("[!] 错误：路径不存在，请重新输入。\n");
             continue;
         }
-        
+
         if !custom_path.is_dir() {
             println!("[!] 错误：输入的路径不是目录，请重新输入。\n");
             continue;
@@ -80,44 +80,38 @@ fn main() -> Result<()> {
 
     for file in qq_music_dir.read_dir()?.flatten() {
         let path = file.path();
-        if path.is_file() {
-            if let Some(extension) = path.extension().and_then(|s| s.to_str()) {
-                let new_ext = match extension {
-                    "mflac" => "flac",
-                    "mgg" => "ogg",
-                    _ => continue,
-                };
-                let mut new_file_name = path.clone();
-                new_file_name.set_extension(new_ext);
-                let new_file_name = new_file_name.file_name().unwrap().to_str().unwrap();
-                let new_file_path = output.join(new_file_name);
-                if new_file_path.exists() {
-                    println!(
-                        "[*] 文件已存在: {} 跳过处理",
-                        new_file_path.display()
-                    );
-                    continue;
-                }
-                let md5_file_name = format!("{:x}", md5::compute(new_file_name));
-                let new_md5_path = output.join(md5_file_name);               
-                
-                script.exports.call(
-                    "decrypt",
-                    Some(json!([
-                        path.display().to_string(),
-                        new_md5_path.display().to_string()
-                    ])),
-                )?;
-                std::fs::rename(&new_md5_path, &new_file_path).context(format!(
-                    "无法重命名文件: {} -> {}",
-                    new_md5_path.display(),
-                    new_file_path.display()
-                ))?;
-                println!(
-                    "[*] 处理文件: {} 完成",
-                    new_file_path.display()
-                );
+        if path.is_file()
+            && let Some(extension) = path.extension().and_then(|s| s.to_str())
+        {
+            let new_ext = match extension {
+                "mflac" => "flac",
+                "mgg" => "ogg",
+                _ => continue,
+            };
+            let mut new_file_name = path.clone();
+            new_file_name.set_extension(new_ext);
+            let new_file_name = new_file_name.file_name().unwrap().to_str().unwrap();
+            let new_file_path = output.join(new_file_name);
+            if new_file_path.exists() {
+                println!("[*] 文件已存在: {} 跳过处理", new_file_path.display());
+                continue;
             }
+            let md5_file_name = format!("{:x}", md5::compute(new_file_name));
+            let new_md5_path = output.join(md5_file_name);
+
+            script.exports.call(
+                "decrypt",
+                Some(json!([
+                    path.display().to_string(),
+                    new_md5_path.display().to_string()
+                ])),
+            )?;
+            std::fs::rename(&new_md5_path, &new_file_path).context(format!(
+                "无法重命名文件: {} -> {}",
+                new_md5_path.display(),
+                new_file_path.display()
+            ))?;
+            println!("[*] 处理文件: {} 完成", new_file_path.display());
         }
     }
 
