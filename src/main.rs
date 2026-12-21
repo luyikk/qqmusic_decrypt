@@ -8,6 +8,8 @@ use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
+mod flac_tail;
+
 static FRIDA: LazyLock<Frida> = LazyLock::new(|| unsafe { Frida::obtain() });
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
@@ -56,10 +58,12 @@ fn main() -> Result<()> {
                 skipped,
             }) => {
                 println!("[*] 汇总：成功 {ok} / 失败 {failed} / 跳过 {skipped}");
+                pause();
                 return Ok(());
             }
             Ok(Event::Fatal(message)) => {
                 eprintln!("[!] {message}");
+                pause();
                 std::process::exit(1);
             }
             Err(RecvTimeoutError::Timeout) => {
@@ -67,14 +71,23 @@ fn main() -> Result<()> {
                     "[!] {current} 超时（{} 秒），放弃并退出",
                     limit.map_or(0, |timeout| timeout.as_secs())
                 );
+                pause();
                 std::process::exit(2);
             }
             Err(RecvTimeoutError::Disconnected) => {
                 eprintln!("[!] 工作线程异常退出");
+                pause();
                 std::process::exit(1);
             }
         }
     }
+}
+
+// 双击运行时窗口在退出后立即关闭，等回车让人看清结果；stdin 为管道/重定向时 read_line 立即返回，不阻塞脚本。
+fn pause() {
+    println!("\n按回车键退出…");
+    let mut line = String::new();
+    let _ = io::stdin().read_line(&mut line);
 }
 
 fn worker(tx: &Sender<Event>) -> Result<()> {
@@ -287,7 +300,36 @@ fn decrypt_one(script: &mut Script, src: &Path, tmp: &Path, new_ext: &str) -> Re
         .and_then(Value::as_u64)
         .context("decrypt 未返回 size")?;
     verify_product(tmp, size, new_ext)?;
+    if new_ext == "flac" {
+        return trim_flac_tail(tmp, size);
+    }
+    // shortcut: 只处理 FLAC；.mgg 的 OGG 尾部残留未实测，确认结构前保持原样。
     Ok(size)
+}
+
+// 报告值先由 verify_product 校验，裁剪后再按新长度校验一次，最后才允许 rename。
+fn trim_flac_tail(tmp: &Path, size: u64) -> Result<u64> {
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(tmp)
+        .with_context(|| format!("无法打开临时产物: {}", tmp.display()))?;
+    let mut data = Vec::new();
+    file.read_to_end(&mut data)?;
+    let Some(trim) = flac_tail::tail_len(&data) else {
+        eprintln!("[!] 无法判定 FLAC 尾部残留，保持原样: {}", tmp.display());
+        return Ok(size);
+    };
+    if trim == 0 {
+        return Ok(size);
+    }
+    let trimmed = size - trim as u64;
+    file.set_len(trimmed)?;
+    drop(file);
+    drop(data);
+    verify_product(tmp, trimmed, "flac")?;
+    println!("[*] 已裁掉 {trim} 字节 FLAC 尾部残留");
+    Ok(trimmed)
 }
 
 // 校验通过才允许 rename：失败时绝不能留下 0 字节或半成品产物。
