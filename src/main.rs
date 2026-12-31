@@ -1,11 +1,11 @@
 use anyhow::{Context, Result};
 use frida::{Frida, Message, Script, Session};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::env::{current_dir, home_dir};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::LazyLock;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 mod flac_tail;
@@ -115,8 +115,13 @@ fn worker(tx: &Sender<Event>) -> Result<()> {
 
     // 逐个候选附加并用 init 探活，顺带覆盖「QQ 音乐刚启动、DLL 还没加载」的情况。
     let js = include_str!(".././hook_qq_music.js");
-    let mut attached: Vec<(u32, String, &'static Session<'static>, Script<'static>, String)> =
-        Vec::new();
+    let mut attached: Vec<(
+        u32,
+        String,
+        &'static Session<'static>,
+        Script<'static>,
+        String,
+    )> = Vec::new();
     let mut reasons: Vec<String> = Vec::new();
 
     for (pid, name) in candidates {
@@ -230,7 +235,10 @@ fn worker(tx: &Sender<Event>) -> Result<()> {
             match decrypt_one(&mut script, &path, &tmp_path, new_ext) {
                 Ok(size) => match std::fs::rename(&tmp_path, &new_file_path) {
                     Ok(()) => {
-                        println!("[*] 处理文件: {} 完成（{size} 字节）", new_file_path.display());
+                        println!(
+                            "[*] 处理文件: {} 完成（{size} 字节）",
+                            new_file_path.display()
+                        );
                         ok += 1;
                     }
                     Err(err) => {

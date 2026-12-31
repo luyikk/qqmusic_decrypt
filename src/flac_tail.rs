@@ -71,7 +71,9 @@ fn audio_offset(data: &[u8]) -> Option<usize> {
             return None;
         }
         let last = data[pos] & 0x80 != 0;
-        let len = ((data[pos + 1] as usize) << 16) | ((data[pos + 2] as usize) << 8) | data[pos + 3] as usize;
+        let len = ((data[pos + 1] as usize) << 16)
+            | ((data[pos + 2] as usize) << 8)
+            | data[pos + 3] as usize;
         pos = pos.checked_add(4 + len)?;
         if pos > data.len() {
             return None;
@@ -152,7 +154,11 @@ fn crc8(data: &[u8]) -> u8 {
     for &b in data {
         c ^= b;
         for _ in 0..8 {
-            c = if c & 0x80 != 0 { (c << 1) ^ 0x07 } else { c << 1 };
+            c = if c & 0x80 != 0 {
+                (c << 1) ^ 0x07
+            } else {
+                c << 1
+            };
         }
     }
     c
@@ -161,7 +167,11 @@ fn crc8(data: &[u8]) -> u8 {
 fn crc16_update(mut c: u16, b: u8) -> u16 {
     c ^= (b as u16) << 8;
     for _ in 0..8 {
-        c = if c & 0x8000 != 0 { (c << 1) ^ 0x8005 } else { c << 1 };
+        c = if c & 0x8000 != 0 {
+            (c << 1) ^ 0x8005
+        } else {
+            c << 1
+        };
     }
     c
 }
@@ -215,7 +225,10 @@ mod tests {
 
     #[test]
     fn trailer_is_detected() {
-        let data = flac(&[frame(0, &[1, 2, 3, 4])], &[0x3c, 0x36, 0x0e, 0x55, 0xff, 0xf0]);
+        let data = flac(
+            &[frame(0, &[1, 2, 3, 4])],
+            &[0x3c, 0x36, 0x0e, 0x55, 0xff, 0xf0],
+        );
         assert_eq!(tail_len(&data), Some(6));
     }
 
@@ -224,8 +237,8 @@ mod tests {
         let data = flac(
             &[frame(0, &[1, 2, 3, 4]), frame(1, &[5, 6])],
             &[
-                0xf0, 0x00, 0xff, 0x0f, 0x44, 0x44, 0x40, 0x48, 0x46, 0x3c, 0x36, 0x0e, 0x55,
-                0xff, 0xf0,
+                0xf0, 0x00, 0xff, 0x0f, 0x44, 0x44, 0x40, 0x48, 0x46, 0x3c, 0x36, 0x0e, 0x55, 0xff,
+                0xf0,
             ],
         );
         assert_eq!(tail_len(&data), Some(15));
